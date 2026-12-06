@@ -11,7 +11,14 @@
 param(
     [string]$Manifest = "AndroidManifest.xml",
     [string]$OutName  = "CleanMyTV.apk",
-    [string]$KsPass   = $env:CMTV_KS_PASS
+    [string]$KsPass   = $env:CMTV_KS_PASS,
+    # 可选：签名密钥库路径（相对 launcher/ 或绝对路径）。默认 debug.jks。
+    # 4.0.18 白名单版用 debug-idun.jks 签名，才能覆盖安装已装的 idun 版。
+    [string]$KsPath   = "",
+    # 可选：临时覆盖清单里的 package 名（小米各固件的 third_party_home 白名单不同，
+    # 4.0.11/3.x 用 com.ts.launcher，4.0.18 用 com.thunderstone.idun.dev）。
+    # 传了就生成一份临时清单参与构建，不修改仓库里的任何文件。
+    [string]$AppId    = ""
 )
 $ErrorActionPreference = "Stop"
 
@@ -20,7 +27,9 @@ $SDK         = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { $env:ANDROID_
 if (-not $SDK) { throw "未设置 ANDROID_HOME（或 ANDROID_SDK_ROOT），请指向你的 Android SDK 目录" }
 $Build       = Join-Path $Root "build"
 $OutApk      = Join-Path $Root $OutName
-$Ks          = Join-Path $Root "debug.jks"
+$Ks          = if ($KsPath) {
+    if ([System.IO.Path]::IsPathRooted($KsPath)) { $KsPath } else { Join-Path $Root $KsPath }
+} else { Join-Path $Root "debug.jks" }
 
 Write-Host "== 0. 定位工具链 =="
 # 自动选取已安装的最新 build-tools 与 android.jar，避免写死版本号
@@ -82,10 +91,19 @@ if (Test-Path $resDir) {
 }
 
 Write-Host "== 3. aapt2 link (manifest -> base.apk) =="
+$manifestPath = Join-Path $Root $Manifest
+if ($AppId) {
+    # 在 build 目录生成临时清单：只替换 package，仓库里的清单文件保持原样
+    $manifestPath = Join-Path $Build "AndroidManifest.appid.xml"
+    $raw = Get-Content (Join-Path $Root $Manifest) -Raw
+    $raw = [regex]::Replace($raw, 'package="[^"]*"', ('package="' + $AppId + '"'), 1)
+    Set-Content -Path $manifestPath -Value $raw -Encoding utf8
+    Write-Host "   applicationId 覆盖为: $AppId"
+}
 $linkArgs = @(
     "link",
     "-o", (Join-Path $Build "base.apk"),
-    "--manifest", (Join-Path $Root $Manifest),
+    "--manifest", $manifestPath,
     "-I", $AndroidJar,
     "--java", (Join-Path $Build "gen"),
     "--custom-package", "com.cleanmytv.home",

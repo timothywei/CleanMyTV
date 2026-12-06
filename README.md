@@ -99,15 +99,22 @@
 
 直接 `cmd package set-home-activity` 指向普通包名会**返回 Success 但无效**——小米框架的 `MitvSettings.isThirdpartyHomeAllowed` 会拦截非白名单的 Home。
 
-解法：把 APK 的 **applicationId 改成 `com.ts.launcher`**（小米云控 `third_party_home` 白名单里的包名），Java 包名仍保持 `com.cleanmytv.home`：
+解法：把 APK 的 **applicationId 改成小米白名单里的包名**，Java 包名仍保持 `com.cleanmytv.home`。**不同固件的白名单包名不同**：
+
+| 固件 | 白名单包名 | 说明 |
+|---|---|---|
+| OS4.0.11 / OS3.x | `com.ts.launcher` | 早期验证过的身份 |
+| **OS4.0.18（MiTV-MFFU0）** | **`com.thunderstone.idun.dev`** | 2026-12 实测通过；`com.ts.launcher` 在此固件上已失效 |
 
 ```
-applicationId : com.ts.launcher              ← 白名单身份，不能改
-Java 包名      : com.cleanmytv.home           ← 代码组织
-组件           : com.ts.launcher/com.cleanmytv.home.HomeActivity
+applicationId : com.thunderstone.idun.dev      ← 4.0.18 白名单身份
+Java 包名      : com.cleanmytv.home             ← 代码组织
+组件           : com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
 ```
 
-配合 `pm disable-user com.mitv.tvhome`，HOME 即可解析到本桌面，且**重启后保持**（本机型 OS4.0.11 实测通过；同型号 OS3.0.115 曾经失败，OS4 反而放开了）。
+**⚠️ `set-home-activity` 返回 Success ≠ 生效。** 小米给 PatchWall 注册了 `mAlways=true` 的持久偏好，它会压过 `set-home-activity`。正确顺序：装好白名单版 → 用 HOME intent 确认能起来 → 再 `pm disable-user com.mitv.tvhome` → 重启验证。**包名不对就先禁用 PatchWall，重启会卡在开机画面**（Home 无可用窗口，界面停在「让每个人都能享受科技的乐趣」）。
+
+配合 `pm disable-user com.mitv.tvhome`，HOME 即可解析到本桌面，且**重启后保持**（OS4.0.18 / MiTV-MFFU0 实测通过，2026-12）。
 
 ### 2. 纯命令行构建
 
@@ -140,7 +147,13 @@ cd launcher
 .\build.ps1 -Manifest AndroidManifest.xml -OutName CleanMyTV-debug.apk
 
 # 白名单版（正式使用）
-.\build.ps1 -Manifest AndroidManifest-ts.xml -OutName CleanMyTV.apk
+#   OS4.0.18 / MiTV-MFFU0（2026-12 实测，用 debug-idun.jks 签名才能覆盖安装已装版本）：
+.\build.ps1 -Manifest AndroidManifest-idun.xml -KsPath debug-idun.jks -OutName CleanMyTV.apk
+#   旧固件（OS4.0.11 / OS3.x）改用：
+# .\build.ps1 -Manifest AndroidManifest-ts.xml -OutName CleanMyTV.apk
+
+# 也可以不改清单，直接用 -AppId 覆盖包名（生成临时清单，不修改仓库文件）：
+# .\build.ps1 -Manifest AndroidManifest-ts.xml -AppId com.thunderstone.idun.dev -KsPath debug-idun.jks -OutName CleanMyTV.apk
 ```
 
 产物：`launcher/CleanMyTV.apk`
@@ -154,6 +167,8 @@ cd launcher
 
 ## 安装
 
+> **先确认包名（重要）**：OS4.0.18 的白名单包名是 `com.thunderstone.idun.dev`，OS4.0.11 / OS3.x 是 `com.ts.launcher`。用错包名时 `set-home-activity` 照样返回 Success，但禁用 PatchWall 后会卡在开机画面。不确定就直接用下面 OS4.0.18 那条命令。
+
 ```bash
 # 1. 连接（电视需先开启 ADB 调试：设置 → 账号与安全 → ADB 调试）
 adb connect <电视IP>:5555
@@ -162,19 +177,25 @@ adb connect <电视IP>:5555
 adb install -r CleanMyTV.apk
 
 # 3. 设为默认 Home（组件名变了就要重设，尤其是改名/改包名之后）
-adb shell cmd package set-home-activity --user 0 com.ts.launcher/com.cleanmytv.home.HomeActivity
+#    OS4.0.18 / MiTV-MFFU0：
+adb shell cmd package set-home-activity --user 0 com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
+#    旧固件（OS4.0.11 / OS3.x）改用：
+# adb shell cmd package set-home-activity --user 0 com.ts.launcher/com.cleanmytv.home.HomeActivity
 
-# 4. 禁用原桌面
+# 4. 确认 HOME 真的解析到了本桌面（必须返回 com.thunderstone.idun.dev，否则先别做第 5 步）
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+
+# 5. 禁用原桌面（只在第 4 步确认无误后再做）
 adb shell pm disable-user com.mitv.tvhome
 
-# 5. 回到桌面
+# 6. 回到桌面
 adb shell input keyevent KEYCODE_HOME
 ```
 
 ### 悬浮窗权限（音量 HUD 全局显示）
 
 ```bash
-adb shell appops set com.ts.launcher SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
 ```
 
 未授权时会自动回退为「只在桌面显示」，不会崩溃。
@@ -216,7 +237,8 @@ adb shell settings put global transition_animation_scale 1.0
 └── launcher/
     ├── build.ps1                    构建脚本（自动探测 build-tools）
     ├── AndroidManifest.xml          普通包名版
-    ├── AndroidManifest-ts.xml       白名单版（com.ts.launcher）
+    ├── AndroidManifest-ts.xml       白名单版（com.ts.launcher，OS4.0.11/3.x）
+    ├── AndroidManifest-idun.xml     白名单版（com.thunderstone.idun.dev，OS4.0.18+）
     ├── res/
     │   ├── anim/                    转场动画（4 个）
     │   └── drawable/ic_launcher.xml 矢量应用图标
@@ -231,7 +253,8 @@ adb shell settings put global transition_animation_scale 1.0
     │   ├── BootReceiver.java        开机自启（拉起音量服务）
     │   └── DbgLog.java              调试日志
     │
-    ├── debug.jks                    签名密钥 ★ 本地生成，不入库
+    ├── debug.jks                    签名密钥（4.0.11/3.x 白名单版）★ 本地生成，不入库
+    ├── debug-idun.jks               签名密钥（4.0.18 白名单版）★ 本地生成，不入库
     ├── build/                       构建中间产物，不入库
     └── CleanMyTV.apk                成品，不入库（请从 Releases 下载）
 ```
@@ -249,7 +272,7 @@ adb shell settings put global transition_animation_scale 1.0
 | **悬浮窗权限** | 需要手动授权，恢复出厂后需重设。**未授权时音量 HUD 只在桌面内显示**，在其他应用界面上看不到（但功能不会崩） |
 | **签名密钥** | `debug.jks` 必须保留，否则新 APK 无法覆盖安装（只能卸载重装，会导致 Home 失效） |
 | **自行构建 ≠ 官方 APK** | 你 fork 后构建的 APK 用你自己的密钥签名，与 Releases 里的官方 APK 签名不同，**无法互相覆盖安装**，切换时需先卸载（Home 设置随之失效，需重跑一遍安装步骤） |
-| **包名不能改** | `com.ts.launcher` 是 Home 生效的关键，改了会退回 PatchWall |
+| **包名随固件变化** | Home 生效取决于白名单包名：OS4.0.18 用 `com.thunderstone.idun.dev`，OS4.0.11/3.x 用 `com.ts.launcher`。用错包名时 `set-home-activity` 返回 Success 但无效，**禁用 PatchWall 后会卡开机画面**（2026-12 在 MiTV-MFFU0 / OS4.0.18 上实测） |
 
 ---
 
