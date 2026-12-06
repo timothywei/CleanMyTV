@@ -20,7 +20,7 @@
 
 ## 下载
 
-**[⬇ CleanMyTV.apk](https://github.com/timothywei/CleanMyTV/releases/latest/download/CleanMyTV.apk)** · 40.7 KB · 适用于 MiTV-MFFU0 / HyperOS TV 4
+**[⬇ CleanMyTV.apk](https://github.com/timothywei/CleanMyTV/releases/latest/download/CleanMyTV.apk)** · 44.8 KB · 适用于 MiTV-MFFU0 / HyperOS TV 4
 
 [查看所有版本与更新说明](https://github.com/timothywei/CleanMyTV/releases) · 安装步骤见下方[「安装」](#安装)
 
@@ -162,8 +162,9 @@ cd launcher
 
 首次构建时若 `launcher/debug.jks` 不存在，脚本会用该口令自动生成一个新的密钥库。
 
-> 🔑 **签名密钥是唯一身份**：`debug.jks` 一旦丢失或更换，新构建的 APK **无法覆盖安装**已装版本，只能先卸载——
-> 而卸载会让 Home 设置失效，需要重新走一遍 `set-home-activity`。请务必备份 `debug.jks`，且不要提交到公开仓库。
+> 🔑 **签名密钥是唯一身份**：`debug-idun.jks`（4.0.18）/ `debug.jks`（旧固件）一旦口令丢失或更换，新构建的 APK **无法覆盖安装**已装版本，只能先卸载——
+> 而卸载会清掉 SharedPreferences：**首页图标排序、隐藏列表全部丢失，Home 设置也要重新走一遍 `set-home-activity`**。
+> 请把密钥另存一份到 NAS 或密码库（只留在构建机上不算备份），且绝不要提交到公开仓库。
 
 ---
 
@@ -261,7 +262,7 @@ adb shell settings put global transition_animation_scale 1.0
     └── CleanMyTV.apk                成品，不入库（请从 Releases 下载）
 ```
 
-约 2100 行 Java，APK 40.7 KB。
+约 2100 行 Java，APK 44.8 KB。
 
 ---
 
@@ -272,7 +273,7 @@ adb shell settings put global transition_animation_scale 1.0
 | **ADB 每次重启都关闭** | 小米电视的行为，重连前需在电视上重新打开 |
 | **CEC 音量未打通** | 外接 JBL Cinema 715（ARC）时，电视音量对音响有效，但无法读取/同步音响自身音量；第三方 App 无 `HDMI_CEC` 权限 |
 | **悬浮窗权限** | 需要手动授权，恢复出厂后需重设。**未授权时音量 HUD 只在桌面内显示**，在其他应用界面上看不到（但功能不会崩） |
-| **签名密钥** | `debug.jks` 必须保留，否则新 APK 无法覆盖安装（只能卸载重装，会导致 Home 失效） |
+| **签名密钥** | `debug-idun.jks`（4.0.18）/ `debug.jks`（4.0.11、3.x）都必须保留。口令丢失 = 无法覆盖安装，只能卸载重装；**卸载会清掉 SharedPreferences，首页图标排序与隐藏列表随之丢失**。密钥请另外备份到 NAS 或密码库，只留在构建机上不算备份 |
 | **自行构建 ≠ 官方 APK** | 你 fork 后构建的 APK 用你自己的密钥签名，与 Releases 里的官方 APK 签名不同，**无法互相覆盖安装**，切换时需先卸载（Home 设置随之失效，需重跑一遍安装步骤） |
 | **包名随固件变化** | Home 生效取决于白名单包名：OS4.0.18 用 `com.thunderstone.idun.dev`，OS4.0.11/3.x 用 `com.ts.launcher`。用错包名时 `set-home-activity` 返回 Success 但无效，**禁用 PatchWall 后会卡开机画面**（2026-12 在 MiTV-MFFU0 / OS4.0.18 上实测） |
 

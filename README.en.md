@@ -20,7 +20,7 @@ Zero third-party dependencies, built entirely from the command line, **40 KB APK
 
 ## Download
 
-**[⬇ CleanMyTV.apk](https://github.com/timothywei/CleanMyTV/releases/latest/download/CleanMyTV.apk)** · 40.7 KB · for MiTV-MFFU0 / HyperOS TV 4
+**[⬇ CleanMyTV.apk](https://github.com/timothywei/CleanMyTV/releases/latest/download/CleanMyTV.apk)** · 44.8 KB · for MiTV-MFFU0 / HyperOS TV 4
 
 [All releases and changelogs](https://github.com/timothywei/CleanMyTV/releases) · installation steps are in [Install](#install) below
 
@@ -160,8 +160,9 @@ Output: `launcher/CleanMyTV.apk`
 
 If `launcher/debug.jks` does not exist yet, the script generates a fresh keystore using that password.
 
-> 🔑 **The signing key is your app's identity.** If `debug.jks` is lost or replaced, newly built APKs **cannot be installed over** an existing installation — you must uninstall first,
-> and uninstalling invalidates the Home setting, so you have to redo `set-home-activity`. Back up `debug.jks`, and never commit it.
+> 🔑 **The signing key is your app's identity.** If the password of `debug-idun.jks` (4.0.18) or `debug.jks` (older firmware) is lost, or the key is replaced, newly built APKs **cannot be installed over** an existing installation — you must uninstall first.
+> Uninstalling wipes SharedPreferences: **your home-screen icon order and hidden list are gone**, and you have to redo `set-home-activity`.
+> Keep a second copy in a NAS or password manager (a key that only exists on the build machine is not a backup), and never commit it to a public repo.
 
 ---
 
@@ -255,7 +256,7 @@ adb shell settings put global transition_animation_scale 1.0
     └── CleanMyTV.apk                artifact, never committed (download from Releases)
 ```
 
-About 2,100 lines of Java, 40.7 KB APK.
+About 2,100 lines of Java, 44.8 KB APK.
 
 ---
 
@@ -266,7 +267,7 @@ About 2,100 lines of Java, 40.7 KB APK.
 | **ADB turns itself off on every reboot** | A Xiaomi TV behavior; you have to re-enable it on the TV before reconnecting |
 | **CEC volume is not wired up** | With an external JBL Cinema 715 over ARC, the TV volume affects the soundbar, but the soundbar's own volume cannot be read or synchronized; third-party apps have no `HDMI_CEC` permission |
 | **Overlay permission** | Must be granted manually, and again after a factory reset. **Without it the volume HUD only appears on the home screen**, not over other apps (it does not crash) |
-| **Signing key** | `debug.jks` must be kept, otherwise new APKs cannot be installed over the old one (uninstall + reinstall, which breaks the Home setting) |
+| **Signing key** | Both `debug-idun.jks` (4.0.18) and `debug.jks` (4.0.11/3.x) must be kept. Losing a password means no over-install — uninstall + reinstall is the only way, and that wipes SharedPreferences (home-screen order and hidden list). Back keys up off-machine; a single copy on the build box is not a backup |
 | **A self-built APK ≠ the official APK** | An APK you build after forking is signed with your own key and **cannot be installed over** the official Releases APK; switching requires uninstalling first (which invalidates the Home setting, so the install steps must be repeated) |
 | **The whitelisted package name changes with firmware** | Home only works under the whitelisted name: `com.thunderstone.idun.dev` on OS4.0.18, `com.ts.launcher` on OS4.0.11/3.x. With the wrong name `set-home-activity` reports Success but does nothing, and **disabling PatchWall leaves the TV stuck on the boot screen** (verified on MiTV-MFFU0 / OS4.0.18, 2026-12) |
 
