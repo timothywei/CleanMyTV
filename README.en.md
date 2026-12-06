@@ -99,15 +99,22 @@ The order is stored in SharedPreferences and survives reboots; newly installed a
 
 Pointing `cmd package set-home-activity` at an ordinary package name **returns Success but has no effect** — Xiaomi's `MitvSettings.isThirdpartyHomeAllowed` rejects any Home app that is not on the whitelist.
 
-The workaround: set the APK's **applicationId to `com.ts.launcher`** (a package name present in Xiaomi's cloud-controlled `third_party_home` whitelist), while keeping the Java package as `com.cleanmytv.home`:
+The workaround: set the APK's **applicationId to a name on Xiaomi's whitelist**, while keeping the Java package as `com.cleanmytv.home`. **The whitelisted name differs by firmware:**
+
+| Firmware | Whitelisted package name | Notes |
+|---|---|---|
+| OS4.0.11 / OS3.x | `com.ts.launcher` | The earlier verified identity |
+| **OS4.0.18 (MiTV-MFFU0)** | **`com.thunderstone.idun.dev`** | Verified 2026-12; `com.ts.launcher` no longer works there |
 
 ```
-applicationId : com.ts.launcher              ← whitelisted identity, must not change
-Java package  : com.cleanmytv.home           ← code organization
-component     : com.ts.launcher/com.cleanmytv.home.HomeActivity
+applicationId : com.thunderstone.idun.dev      ← OS4.0.18 whitelisted identity
+Java package  : com.cleanmytv.home             ← code organization
+component     : com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
 ```
 
-Combined with `pm disable-user com.mitv.tvhome`, HOME resolves to this launcher and **survives reboots** (verified on OS4.0.11; the same model on OS3.0.115 used to fail, so OS4 actually opened this up).
+**⚠️ `set-home-activity` returning Success does not mean it took effect.** Xiaomi registers a persistent `mAlways=true` HOME preference for PatchWall, which overrides `set-home-activity`. Correct order: install the whitelisted build → confirm it launches via a HOME intent → only then `pm disable-user com.mitv.tvhome` → reboot to verify. **If the package name is wrong and you disable PatchWall first, the TV hangs on the boot screen** (no usable Home window; the screen sits on the MI TV slogan).
+
+Full investigation: [docs/os4.0.18-home-whitelist.md](docs/os4.0.18-home-whitelist.md).
 
 ### 2. Command-line-only build
 
@@ -140,7 +147,13 @@ cd launcher
 .\build.ps1 -Manifest AndroidManifest.xml -OutName CleanMyTV-debug.apk
 
 # Whitelisted build (the one you actually use)
-.\build.ps1 -Manifest AndroidManifest-ts.xml -OutName CleanMyTV.apk
+#   OS4.0.18 / MiTV-MFFU0 (verified 2026-12):
+.\build.ps1 -Manifest AndroidManifest-idun.xml -KsPath debug-idun.jks -OutName CleanMyTV.apk
+#   Older firmware (OS4.0.11 / OS3.x):
+# .\build.ps1 -Manifest AndroidManifest-ts.xml -OutName CleanMyTV.apk
+
+# You can also override the package name without a separate manifest (a temporary one is generated):
+# .\build.ps1 -Manifest AndroidManifest-ts.xml -AppId com.thunderstone.idun.dev -KsPath debug-idun.jks -OutName CleanMyTV.apk
 ```
 
 Output: `launcher/CleanMyTV.apk`
@@ -154,6 +167,8 @@ If `launcher/debug.jks` does not exist yet, the script generates a fresh keystor
 
 ## Install
 
+> **Check the package name first (important)**: OS4.0.18 uses `com.thunderstone.idun.dev`; OS4.0.11 / OS3.x use `com.ts.launcher`. With the wrong name `set-home-activity` still reports Success, but disabling PatchWall then leaves the TV stuck on the boot screen. If unsure, use the OS4.0.18 command below.
+
 ```bash
 # 1. Connect (enable ADB debugging on the TV first: Settings → Account & Security → ADB debugging)
 adb connect <TV-IP>:5555
@@ -161,20 +176,26 @@ adb connect <TV-IP>:5555
 # 2. Install
 adb install -r CleanMyTV.apk
 
-# 3. Set as the default Home app (re-do this whenever the component name changes)
-adb shell cmd package set-home-activity --user 0 com.ts.launcher/com.cleanmytv.home.HomeActivity
+# 3. Set as the default Home app
+#    OS4.0.18 / MiTV-MFFU0:
+adb shell cmd package set-home-activity --user 0 com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
+#    Older firmware (OS4.0.11 / OS3.x) instead:
+# adb shell cmd package set-home-activity --user 0 com.ts.launcher/com.cleanmytv.home.HomeActivity
 
-# 4. Disable the stock launcher
+# 4. Confirm HOME really resolves to this launcher (must return com.thunderstone.idun.dev; do not skip)
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME
+
+# 5. Disable the stock launcher (only after step 4 is confirmed)
 adb shell pm disable-user com.mitv.tvhome
 
-# 5. Go home
+# 6. Go home
 adb shell input keyevent KEYCODE_HOME
 ```
 
 ### Overlay permission (for the global volume HUD)
 
 ```bash
-adb shell appops set com.ts.launcher SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
 ```
 
 Without it, the HUD falls back to "home screen only" and does not crash.
@@ -212,7 +233,8 @@ adb shell settings put global transition_animation_scale 1.0
 └── launcher/
     ├── build.ps1                    build script (auto-detects build-tools)
     ├── AndroidManifest.xml          plain-package manifest
-    ├── AndroidManifest-ts.xml       whitelisted manifest (com.ts.launcher)
+    ├── AndroidManifest-ts.xml       whitelisted manifest (com.ts.launcher, OS4.0.11/3.x)
+    ├── AndroidManifest-idun.xml     whitelisted manifest (com.thunderstone.idun.dev, OS4.0.18+)
     ├── res/
     │   ├── anim/                    4 transition animations
     │   └── drawable/ic_launcher.xml vector app icon
@@ -227,7 +249,8 @@ adb shell settings put global transition_animation_scale 1.0
     │   ├── BootReceiver.java        start on boot
     │   └── DbgLog.java              debug logging
     │
-    ├── debug.jks                    signing key ★ generated locally, never committed
+    ├── debug.jks                    signing key (OS4.0.11/3.x whitelist build) ★ generated locally, never committed
+    ├── debug-idun.jks               signing key (OS4.0.18 whitelist build) ★ generated locally, never committed
     ├── build/                       intermediate build output, never committed
     └── CleanMyTV.apk                artifact, never committed (download from Releases)
 ```
@@ -245,7 +268,7 @@ About 2,100 lines of Java, 40.7 KB APK.
 | **Overlay permission** | Must be granted manually, and again after a factory reset. **Without it the volume HUD only appears on the home screen**, not over other apps (it does not crash) |
 | **Signing key** | `debug.jks` must be kept, otherwise new APKs cannot be installed over the old one (uninstall + reinstall, which breaks the Home setting) |
 | **A self-built APK ≠ the official APK** | An APK you build after forking is signed with your own key and **cannot be installed over** the official Releases APK; switching requires uninstalling first (which invalidates the Home setting, so the install steps must be repeated) |
-| **The package name cannot change** | `com.ts.launcher` is what makes Home work; changing it drops you back to PatchWall |
+| **The whitelisted package name changes with firmware** | Home only works under the whitelisted name: `com.thunderstone.idun.dev` on OS4.0.18, `com.ts.launcher` on OS4.0.11/3.x. With the wrong name `set-home-activity` reports Success but does nothing, and **disabling PatchWall leaves the TV stuck on the boot screen** (verified on MiTV-MFFU0 / OS4.0.18, 2026-12) |
 
 ---
 

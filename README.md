@@ -116,6 +116,8 @@ Java 包名      : com.cleanmytv.home             ← 代码组织
 
 配合 `pm disable-user com.mitv.tvhome`，HOME 即可解析到本桌面，且**重启后保持**（OS4.0.18 / MiTV-MFFU0 实测通过，2026-12）。
 
+完整的排查记录（症状、诊断命令、`mAlways` 偏好、验证过程）：[docs/os4.0.18-home-whitelist.md](docs/os4.0.18-home-whitelist.md)。
+
 ### 2. 纯命令行构建
 
 不依赖 Gradle / Android Studio，只用 SDK 自带工具：
