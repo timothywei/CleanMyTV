@@ -148,7 +148,7 @@ public class AllAppsActivity extends Activity {
                 if (pos < 0 || pos >= apps.size()) return;
                 HomeActivity.AppEntry e = apps.get(pos);
                 if (editMode) toggle(e);
-                else { try { startActivity(e.intent); } catch (Exception ignored) { } }
+                else HomeActivity.launch(AllAppsActivity.this, e);
             }
         });
         grid.setOnItemLongClickListener(new AdapterView.OnItemLongClickListener() {

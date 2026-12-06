@@ -175,8 +175,27 @@ public class HomeActivity extends Activity {
     }
 
     /**
+     * 私有入口表：{包名, action, 期望的 Activity 类名后缀}。
+     *
+     * 有些系统应用不注册标准 LAUNCHER / LEANBACK_LAUNCHER 入口，桌面按常规方式问不到它，
+     * 只能用它自己的私有 action 拉起。必须在这里显式写死目标组件 ——
+     * 因为「取该包第一个 MAIN Activity」是错的：小米在 2026-12-06 那次 appstore 自更新后，
+     * .game.GameWebViewActivity（一个需要传参的游戏 WebView 中转页）排到了 MainActivity 前面，
+     * 盲取的结果就是点开白屏再退回桌面。这里锁定组件，不再受厂商改 filter 顺序影响。
+     */
+    private static final String[][] PRIVATE_ENTRIES = {
+            // 小米应用中心：主界面 MainActivity（不是 GameWebViewActivity / TestActivity）
+            {"com.xiaomi.mitv.appstore", "mitv.appstore.action.LAUNCHER", ".MainActivity"},
+    };
+
+    /**
      * 遍历所有已安装应用（系统接口 PackageManager），取可启动入口：
-     * 先 getLaunchIntentForPackage，取不到再退回该包第一个 MAIN Activity。
+     *   1) 先处理 PRIVATE_ENTRIES 里的私有入口应用；
+     *   2) 再遍历全部包，只认 getLaunchIntentForPackage() 给的标准入口；
+     *   3) 最后补 LEANBACK_LAUNCHER（部分盒子/TV 应用只有这个）。
+     *
+     * 注意第 2 步刻意不做「取第一个 MAIN Activity」的兜底：那会把内部调试页、
+     * WebView 中转页当成启动图标，点开是空白或工程页面。拿不到标准入口就不列出来。
      */
     static List<AppEntry> queryLaunchable(Context ctx) {
         PackageManager pm = ctx.getPackageManager();
@@ -186,6 +205,41 @@ public class HomeActivity extends Activity {
         selfPkgs.add(ctx.getPackageName());
         selfPkgs.add("com.cleanmytv.home");
         selfPkgs.add("com.ts.launcher");
+
+        // ---- 第一步：私有入口（必须在通用枚举之前，否则会被后面的逻辑用错误组件占位）----
+        for (String[] spec : PRIVATE_ENTRIES) {
+            String pkg = spec[0];
+            if (pkg == null || selfPkgs.contains(pkg)) continue;
+            try {
+                Intent probe = new Intent(spec[1]);
+                ResolveInfo ri = pm.resolveActivity(probe, PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName != null) {
+                    pkg = ri.activityInfo.packageName;   // action 可能由别的包代管，以解析结果为准
+                }
+                ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
+
+                Intent launch = new Intent(spec[1]);
+                launch.addCategory(Intent.CATEGORY_DEFAULT);
+                launch.setClassName(pkg, pkg + spec[2]);   // 显式锁定组件，不靠系统猜
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+
+                AppEntry e = new AppEntry();
+                e.pkg = pkg;
+                e.cls = pkg + spec[2];
+                try { e.label = String.valueOf(pm.getApplicationLabel(ai)); }
+                catch (Exception ex) { e.label = "应用中心"; }
+                try { e.icon = ai.loadIcon(pm); } catch (Exception ex) { e.icon = null; }
+                int fl = ai.flags;
+                e.isSystem = (fl & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+                e.intent = launch;
+                seen.add(e.key());
+                out.add(e);
+                DbgLog.d(ctx, "queryLaunchable: private entry " + e.pkg + " -> " + e.cls
+                        + " via action " + spec[1]);
+            } catch (Throwable t) {
+                DbgLog.d(ctx, "queryLaunchable: private entry FAILED " + pkg + " / " + spec[1] + " : " + t);
+            }
+        }
 
         List<ApplicationInfo> installed;
         try {
@@ -204,23 +258,11 @@ public class HomeActivity extends Activity {
             try {
                 li = pm.getLaunchIntentForPackage(pkg);
                 if (li != null) cn = li.getComponent();
-            } catch (Exception e) {
+            } catch (Exception e2) {
                 cn = null;
             }
-            if (cn == null) {
-                try {
-                    Intent probe = new Intent(Intent.ACTION_MAIN);
-                    probe.setPackage(pkg);
-                    List<ResolveInfo> ris = pm.queryIntentActivities(probe, 0);
-                    if (ris != null && !ris.isEmpty() && ris.get(0).activityInfo != null) {
-                        cn = new ComponentName(pkg, ris.get(0).activityInfo.name);
-                        li = new Intent(Intent.ACTION_MAIN);
-                        li.setComponent(cn);
-                    }
-                } catch (Exception ex) {
-                    cn = null;
-                }
-            }
+            // 没有标准 LAUNCHER 入口的包直接跳过：不再退回「该包第一个 MAIN Activity」。
+            // 那个兜底会把内部调试页当成图标（实测让应用中心点开了 GameWebViewActivity）。
             if (cn == null || li == null) continue;
             String key = cn.getPackageName() + "/" + cn.getClassName();
             if (!seen.add(key)) continue;
@@ -326,6 +368,24 @@ public class HomeActivity extends Activity {
         prefs(ctx).edit().remove(KEY_REMOVED).apply();
     }
 
+    /**
+     * 启动一个应用入口。失败时落盘 + Toast，不再静默吞掉 ——
+     * 「点了没反应」如果查不到原因，只能靠猜（2026-12-06 就为此浪费过一轮排查）。
+     */
+    static void launch(Activity act, AppEntry e) {
+        if (act == null || e == null || e.intent == null) return;
+        try {
+            act.startActivity(e.intent);
+        } catch (Throwable t) {
+            DbgLog.d(act, "launch FAILED " + e.pkg + "/" + e.cls + " : " + t);
+            String msg = "打不开「" + (e.label != null ? e.label : e.pkg) + "」";
+            try {
+                android.widget.Toast.makeText(act.getApplicationContext(), msg,
+                        android.widget.Toast.LENGTH_LONG).show();
+            } catch (Throwable ignored) { }
+        }
+    }
+
     // ---------------- UI ----------------
 
     @Override
@@ -406,7 +466,7 @@ public class HomeActivity extends Activity {
                 if (pos >= 0 && pos < apps.size()) {
                     AppEntry e = apps.get(pos);
                     recordLaunch(e);
-                    try { startActivity(e.intent); } catch (Exception ignored) { }
+                    launch(HomeActivity.this, e);
                 }
             }
         });
