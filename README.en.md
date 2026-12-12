@@ -234,7 +234,7 @@ adb shell cmd notification allow_listener com.cleanmytv.home/com.cleanmytv.home.
 
 Verify: `dumpsys accessibility | grep 'Bound services'` should list "CleanMyTV 桌面守护"; `dumpsys notification | grep 'All notification listeners'` should be 1.
 
-Measured on MiTV-MFFU0 / OS4.0.18: boot → system home flashes 5–7 s → auto-switch back; HOME press → 0.1–0.2 s; standby wake → listener revives the guard → auto-switch back. ADB and networking recover automatically the whole time, no manual re-enabling needed.
+Measured on MiTV-MFFU0 / OS4.0.18 (four scenarios, 2026-12-12): after power-off→on, standby wake, and hard power-cut restart, the system home flashes 5–7 s then auto-switches back; HOME press → 0.1–0.2 s. ADB and networking recover automatically the whole time, no manual re-enabling needed.
 
 ---
 

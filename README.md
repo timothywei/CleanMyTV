@@ -236,7 +236,7 @@ adb shell cmd notification allow_listener com.cleanmytv.home/com.cleanmytv.home.
 
 验证：`dumpsys accessibility | grep 'Bound services'` 应显示「CleanMyTV 桌面守护」；`dumpsys notification | grep 'All notification listeners'` 应为 1。
 
-实测结果（MiTV-MFFU0 / OS4.0.18）：重启后系统桌面闪现 5–7 秒自动切回、按 HOME 0.1–0.2 秒切回、待机唤醒通知监听复活后自动切回，全程 adb 与网络自动恢复，无需手动开调试。
+实测结果（MiTV-MFFU0 / OS4.0.18，2026-12-12 四场景全过）：关机再开机、待机唤醒、断电重启后系统桌面闪现 5–7 秒即自动切回本桌面，按 HOME 0.1–0.2 秒切回；全程 adb 与网络自动恢复，无需手动开调试。
 
 ---
 
