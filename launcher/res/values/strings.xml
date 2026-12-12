@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="guard_desc">CleanMyTV 桌面守护：系统桌面出现时自动切回 CleanMyTV。只监听窗口切换，不读取屏幕内容，不修改系统设置。</string>
+</resources>
