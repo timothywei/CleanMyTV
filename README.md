@@ -226,21 +226,41 @@ Home Guard 用两条系统通道把桌面抢回来：
 
 启用（装好 APK、设为 Home 之后执行一次）：
 
+> Guard 版用普通包名 `com.cleanmytv.home`（`AndroidManifest.xml`），**不依赖白名单**——HOME 键/开机被系统桌面抢回时由守护切回。
+
 ```bash
 # 1. 授悬浮窗（后台拉起 Activity 需要）
-adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.cleanmytv.home SYSTEM_ALERT_WINDOW allow
 # 2. 授写系统设置权限（adb 自恢复用）
-adb shell pm grant com.thunderstone.idun.dev android.permission.WRITE_SECURE_SETTINGS
+adb shell pm grant com.cleanmytv.home android.permission.WRITE_SECURE_SETTINGS
 # 3. 启用无障碍守护
-adb shell settings put secure enabled_accessibility_services 'com.thunderstone.idun.dev/com.cleanmytv.home.HomeGuardService'
+adb shell settings put secure enabled_accessibility_services 'com.cleanmytv.home/com.cleanmytv.home.HomeGuardService'
 adb shell settings put secure accessibility_enabled 1
 # 4. 授权通知监听（注意：settings put 不够，必须用 cmd notification）
-adb shell cmd notification allow_listener com.thunderstone.idun.dev/com.cleanmytv.home.RevivalListener
+adb shell cmd notification allow_listener com.cleanmytv.home/com.cleanmytv.home.RevivalListener
 ```
 
 验证：`dumpsys accessibility | grep 'Bound services'` 应显示「CleanMyTV 桌面守护」；`dumpsys notification | grep 'All notification listeners'` 应为 1。
 
 实测结果（MiTV-MFFU0 / OS4.0.18）：重启后系统桌面闪现 5–7 秒自动切回、按 HOME 0.1–0.2 秒切回、待机唤醒通知监听复活后自动切回，全程 adb 与网络自动恢复，无需手动开调试。
+
+---
+
+## 禁用系统升级（可选）
+
+小米电视的系统升级由 `com.xiaomi.mitv.upgrade` 负责（检测 → 下载 → 触发安装），`update_engine` 只在收到安装包后执行 A/B 切换。禁用升级包即可断掉整条链：
+
+```bash
+# 禁用（可回滚）
+adb shell pm disable-user --user 0 com.xiaomi.mitv.upgrade
+
+# 恢复
+adb shell pm enable com.xiaomi.mitv.upgrade
+```
+
+禁用后桌面顶部会显示「系统升级已禁用」小标识（CleanMyTV 读取包状态自动显示）。
+
+> 注意：禁用升级不影响系统正常使用，但**不会**阻止已经下载好的升级包被手动触发安装（设置 → 系统升级里如果仍能打开安装界面）；如需彻底阻断，可同时断掉 OTA 域名的网络访问。
 
 ---
 

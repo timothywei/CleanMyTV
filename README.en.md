@@ -224,21 +224,41 @@ Home Guard reclaims the launcher through two system channels:
 
 Enable once (after installing the APK and setting it as Home):
 
+> The Guard build uses the plain package name `com.cleanmytv.home` (`AndroidManifest.xml`) and does **not** depend on the whitelist — when the system home takes the foreground, the guard switches back.
+
 ```bash
 # 1. Grant overlay (needed to start an activity from the background)
-adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.cleanmytv.home SYSTEM_ALERT_WINDOW allow
 # 2. Grant write-settings (for the ADB self-restore)
-adb shell pm grant com.thunderstone.idun.dev android.permission.WRITE_SECURE_SETTINGS
+adb shell pm grant com.cleanmytv.home android.permission.WRITE_SECURE_SETTINGS
 # 3. Enable the accessibility guard
-adb shell settings put secure enabled_accessibility_services 'com.thunderstone.idun.dev/com.cleanmytv.home.HomeGuardService'
+adb shell settings put secure enabled_accessibility_services 'com.cleanmytv.home/com.cleanmytv.home.HomeGuardService'
 adb shell settings put secure accessibility_enabled 1
 # 4. Allow the notification listener (settings put alone is not enough — use cmd notification)
-adb shell cmd notification allow_listener com.thunderstone.idun.dev/com.cleanmytv.home.RevivalListener
+adb shell cmd notification allow_listener com.cleanmytv.home/com.cleanmytv.home.RevivalListener
 ```
 
 Verify: `dumpsys accessibility | grep 'Bound services'` should list "CleanMyTV 桌面守护"; `dumpsys notification | grep 'All notification listeners'` should be 1.
 
 Measured on MiTV-MFFU0 / OS4.0.18: boot → system home flashes 5–7 s → auto-switch back; HOME press → 0.1–0.2 s; standby wake → listener revives the guard → auto-switch back. ADB and networking recover automatically the whole time, no manual re-enabling needed.
+
+---
+
+## Disable system upgrades (optional)
+
+Xiaomi TV upgrades are handled by `com.xiaomi.mitv.upgrade` (check → download → trigger install); `update_engine` only performs the A/B switch after a package arrives. Disabling the upgrade package cuts the whole chain:
+
+```bash
+# Disable (reversible)
+adb shell pm disable-user --user 0 com.xiaomi.mitv.upgrade
+
+# Re-enable
+adb shell pm enable com.xiaomi.mitv.upgrade
+```
+
+After disabling, the home screen shows a small "系统升级已禁用" badge (CleanMyTV reads the package state automatically).
+
+> Note: disabling upgrades does not otherwise affect the TV, but it does **not** block installing an already-downloaded package manually (if Settings → System upgrade still opens an install screen); to block that too, also cut network access to the OTA domains.
 
 ---
 
