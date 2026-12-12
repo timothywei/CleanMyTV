@@ -20,9 +20,9 @@ Zero third-party dependencies, built entirely from the command line, **40 KB APK
 
 ## Download
 
-**Guard version (recommended, OS 4.0.18+)**: build from source (see [Build](#build) below) → `launcher/CleanMyTV.apk`.
+**Build from source** (see [Build](#build) below) → `launcher/CleanMyTV.apk`.
 
-The APK in [Releases](https://github.com/timothywei/CleanMyTV/releases) is the old whitelist version (for OS 4.0.11 / 3.x; do not use it on 4.0.18 — it hangs on the boot logo).
+> ⚠️ The APK in [Releases](https://github.com/timothywei/CleanMyTV/releases) is the **old whitelist version** (only for OS 4.0.11 / 3.x; it hangs on the boot logo on 4.0.18). On OS 4.0.18+ build from source.
 
 [All releases and changelogs](https://github.com/timothywei/CleanMyTV/releases) · installation steps are in [Install](#install) below
 
@@ -97,30 +97,7 @@ The order is stored in SharedPreferences and survives reboots; newly installed a
 
 ## Technical notes
 
-### 1. (Deprecated) Old whitelist approach: spoof the applicationId
-
-> ⚠️ **Deprecated** (the project moved to "Home Guard" above in 2026-12). The old approach relied on spoofing the applicationId to a whitelisted package name plus disabling `com.mitv.tvhome` — but **disabling tvhome hangs the cold boot** (FallbackHome refuses a third-party launcher), and "it survives a reboot" was an illusion. Kept for historical reference only.
-
-Pointing `cmd package set-home-activity` at an ordinary package name **returns Success but has no effect** — Xiaomi's `MitvSettings.isThirdpartyHomeAllowed` rejects any Home app that is not on the whitelist.
-
-The workaround: set the APK's **applicationId to a name on Xiaomi's whitelist**, while keeping the Java package as `com.cleanmytv.home`. **The whitelisted name differs by firmware:**
-
-| Firmware | Whitelisted package name | Notes |
-|---|---|---|
-| OS4.0.11 / OS3.x | `com.ts.launcher` | The earlier verified identity |
-| **OS4.0.18 (MiTV-MFFU0)** | **`com.thunderstone.idun.dev`** | Verified 2026-12; `com.ts.launcher` no longer works there |
-
-```
-applicationId : com.thunderstone.idun.dev      ← OS4.0.18 whitelisted identity
-Java package  : com.cleanmytv.home             ← code organization
-component     : com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
-```
-
-**⚠️ `set-home-activity` returning Success does not mean it took effect.** Xiaomi registers a persistent `mAlways=true` HOME preference for PatchWall, which overrides `set-home-activity`. Correct order: install the whitelisted build → confirm it launches via a HOME intent → only then `pm disable-user com.mitv.tvhome` → reboot to verify. **If the package name is wrong and you disable PatchWall first, the TV hangs on the boot screen** (no usable Home window; the screen sits on the MI TV slogan).
-
-Full investigation: [docs/os4.0.18-home-whitelist.md](docs/os4.0.18-home-whitelist.md).
-
-### 2. Command-line-only build
+### 1. Command-line-only build
 
 No Gradle, no Android Studio — only the tools shipped with the SDK:
 
@@ -128,7 +105,7 @@ No Gradle, no Android Studio — only the tools shipped with the SDK:
 aapt2 compile → aapt2 link → javac → d8 → aapt add → zipalign → apksigner
 ```
 
-### 3. Zero dependencies
+### 2. Zero dependencies
 
 Everything is based on the Android Framework API. No AndroidX, no Kotlin, no third-party libraries.
 
@@ -146,22 +123,14 @@ $env:CMTV_KS_PASS = "your-keystore-password"
 
 # 2. Build
 cd launcher
-
-# Guard version (recommended): plain package + Home Guard
 .\build.ps1 -Manifest AndroidManifest.xml -OutName CleanMyTV.apk
-
-# Old whitelist build (OS4.0.11 / 3.x only; hangs on 4.0.18)
-# .\build.ps1 -Manifest AndroidManifest-idun.xml -KsPath debug-idun.jks -OutName CleanMyTV.apk
-
-# You can also override the package name without a separate manifest (a temporary one is generated):
-# .\build.ps1 -Manifest AndroidManifest.xml -AppId com.ts.launcher -OutName CleanMyTV-lite.apk
 ```
 
 Output: `launcher/CleanMyTV.apk`
 
 If `launcher/debug.jks` does not exist yet, the script generates a fresh keystore using that password.
 
-> 🔑 **The signing key is your app's identity.** The Guard build uses `debug.jks` (auto-generated on first build from `CMTV_KS_PASS`; supply your own keystore and keep it in a private repo to pin it); the whitelist build uses `debug-idun.jks`. If the password is lost or the key is replaced, newly built APKs **cannot be installed over** an existing installation — you must uninstall first.
+> 🔑 **The signing key is your app's identity.** `debug.jks` is auto-generated on first build from `CMTV_KS_PASS` (supply your own keystore and keep it in a private repo to pin it). If the password is lost or the key is replaced, newly built APKs **cannot be installed over** an existing installation — you must uninstall first.
 > Uninstalling wipes SharedPreferences: **your home-screen icon order and hidden list are gone**, and you have to redo `set-home-activity`.
 > Keep a second copy in a NAS or password manager (a key that only exists on the build machine is not a backup), and never commit it to a public repo.
 
@@ -169,7 +138,7 @@ If `launcher/debug.jks` does not exist yet, the script generates a fresh keystor
 
 ## Install
 
-> **Guard version (recommended, OS 4.0.18+)**: plain package `com.cleanmytv.home` + Home Guard. **Do not disable `com.mitv.tvhome`** — Guard switches the home screen back when the stock launcher tries to take over; disabling it hangs the boot logo instead.
+> Plain package `com.cleanmytv.home` + Home Guard. **Do not disable `com.mitv.tvhome`** — Guard switches the home screen back when the stock launcher tries to take over; disabling it hangs the boot logo instead.
 
 ```bash
 # 1. Connect (enable ADB debugging on the TV first: Settings → Account & Security → ADB debugging)
@@ -185,7 +154,6 @@ adb shell cmd package set-home-activity --user 0 com.cleanmytv.home/com.cleanmyt
 #    Commands are in the "Home Guard" section above
 ```
 
-> **Older firmware (OS4.0.11 / OS3.x)**: use the whitelist build (`AndroidManifest-idun.xml`, package `com.thunderstone.idun.dev` or `com.ts.launcher`) and the old `set-home-activity` + `pm disable-user com.mitv.tvhome` flow. Disabling tvhome hangs 4.0.18, so do not copy it onto newer firmware.
 
 ### Overlay permission (for the global volume HUD)
 
@@ -218,7 +186,7 @@ Home Guard reclaims the launcher through two system channels:
 
 Enable once (after installing the APK and setting it as Home):
 
-> The Guard build uses the plain package name `com.cleanmytv.home` (`AndroidManifest.xml`) and does **not** depend on the whitelist — when the system home takes the foreground, the guard switches back.
+> This launcher uses the plain package name `com.cleanmytv.home` (`AndroidManifest.xml`) and does **not** depend on the whitelist — when the system home takes the foreground, the guard switches back.
 
 ```bash
 # 1. Grant overlay (needed to start an activity from the background)
@@ -267,54 +235,15 @@ After disabling, the All Apps page shows a small "系统升级已禁用" badge (
 
 ---
 
-## Repository layout
-
-```
-.
-├── README.md / README.en.md
-├── LICENSE                          MIT
-├── .gitignore / .gitattributes
-├── .github/                         issue templates, PR template, CI
-├── docs/                            screenshots
-└── launcher/
-    ├── build.ps1                    build script (auto-detects build-tools)
-    ├── AndroidManifest.xml          plain-package manifest
-    ├── AndroidManifest-ts.xml       whitelisted manifest (com.ts.launcher, OS4.0.11/3.x)
-    ├── AndroidManifest-idun.xml     whitelisted manifest (com.thunderstone.idun.dev, OS4.0.18+)
-    ├── res/
-    │   ├── anim/                    4 transition animations
-    │   └── drawable/ic_launcher.xml vector app icon
-    ├── src/com/cleanmytv/home/
-    │   ├── HomeActivity.java        home screen (clock/wallpaper/grid/move mode)
-    │   ├── AllAppsActivity.java     all apps (filter/edit/clear)
-    │   ├── IconFactory.java         uniform icon treatment (cached)
-    │   ├── Wallpaper.java           Bing wallpaper loading (Bitmap cache)
-    │   ├── BingWallpaper.java       daily wallpaper download (once per day)
-    │   ├── VolumeHud.java           volume overlay (overlay / activity dual mode)
-    │   ├── VolumeService.java       foreground service (keeps the volume listener alive)
-    │   ├── BootReceiver.java        start on boot
-    │   └── DbgLog.java              debug logging
-    │
-    ├── debug.jks                    signing key (OS4.0.11/3.x whitelist build) ★ generated locally, never committed
-    ├── debug-idun.jks               signing key (OS4.0.18 whitelist build) ★ generated locally, never committed
-    ├── build/                       intermediate build output, never committed
-    └── CleanMyTV.apk                artifact, never committed (download from Releases)
-```
-
-About 2,100 lines of Java, 44.8 KB APK.
-
----
-
 ## Known limitations
 
 | Item | Notes |
 |---|---|
-| **ADB turns itself off on every reboot** | A Xiaomi TV behavior; you have to re-enable it on the TV before reconnecting |
+| **ADB is turned off on reboot** | A Xiaomi TV behavior; Guard writes `adb_enabled` back after boot (requires one successful connection and `WRITE_SECURE_SETTINGS`), so you normally do not have to re-enable it |
 | **CEC volume is not wired up** | With an external JBL Cinema 715 over ARC, the TV volume affects the soundbar, but the soundbar's own volume cannot be read or synchronized; third-party apps have no `HDMI_CEC` permission |
 | **Overlay permission** | Must be granted manually, and again after a factory reset. **Without it the volume HUD only appears on the home screen**, not over other apps (it does not crash) |
-| **Signing key** | Both `debug-idun.jks` (4.0.18) and `debug.jks` (4.0.11/3.x) must be kept. Losing a password means no over-install — uninstall + reinstall is the only way, and that wipes SharedPreferences (home-screen order and hidden list). Back keys up off-machine; a single copy on the build box is not a backup |
+| **Signing key** | `debug.jks` must be kept. Losing a password means no over-install — uninstall + reinstall is the only way, and that wipes SharedPreferences (home-screen order and hidden list). Back keys up off-machine; a single copy on the build box is not a backup |
 | **A self-built APK ≠ the official APK** | An APK you build after forking is signed with your own key and **cannot be installed over** the official Releases APK; switching requires uninstalling first (which invalidates the Home setting, so the install steps must be repeated) |
-| **Old whitelist approach is deprecated** | The Guard build uses the plain package `com.cleanmytv.home` and needs no whitelist; **do not disable `com.mitv.tvhome`** (disabling hangs the boot logo). Old whitelist names are kept in the "Deprecated" section above for reference (`com.thunderstone.idun.dev` on 4.0.18, `com.ts.launcher` on 4.0.11/3.x) |
 
 ---
 
@@ -333,7 +262,7 @@ adb shell input keyevent KEYCODE_HOME
 This is a personal tool, provided "as is", without warranty of any kind, express or implied.
 
 - Changing the default Home app and disabling system apps goes beyond supported configuration and **may leave the TV unable to reach a home screen**. Make sure you can recover over ADB (`pm enable com.mitv.tvhome` plus re-setting the Home app) before you begin.
-- Verified only on **MiTV-MFFU0 / HyperOS TV 4.0.11**; behavior on other models and OS versions is untested.
+- Verified on **MiTV-MFFU0 / HyperOS TV 4.0.18** in all four scenarios (cold boot, standby wake, power-cut reboot, HOME re-take); behavior on other models and OS versions is untested.
 - The author accepts no liability for device failure, data loss, or voided warranty resulting from use of this project.
 
 ---

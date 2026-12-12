@@ -20,9 +20,9 @@
 
 ## 下载
 
-**Guard 版（推荐，OS4.0.18+）**：从源码构建（见下方[「构建」](#构建)），产物 `launcher/CleanMyTV.apk`。
+**从源码构建**（见下方[「构建」](#构建)），产物 `launcher/CleanMyTV.apk`。
 
-[Release 里的 CleanMyTV.apk](https://github.com/timothywei/CleanMyTV/releases/latest) 是旧白名单版（OS4.0.11 / OS3.x 旧固件用，4.0.18 上会卡开机画面，不要用）。
+> ⚠️ Release 里的 `CleanMyTV.apk` 是**旧白名单版**（仅 OS4.0.11 / OS3.x 历史固件可用，4.0.18 上会卡开机画面）。OS4.0.18+ 一律从源码构建。
 
 [查看所有版本与更新说明](https://github.com/timothywei/CleanMyTV/releases) · 安装步骤见下方[「安装」](#安装)
 
@@ -97,32 +97,7 @@
 
 ## 技术要点
 
-### 1.（已弃用）旧白名单方案：改 applicationId 绕过小米白名单
-
-> ⚠️ **此方案已弃用**（2026-12 起改用上文「桌面守护 Home Guard」）。旧方案依赖改 applicationId 成白名单包名 + 禁用 `com.mitv.tvhome`——但实测**禁用 tvhome 后冷启动会卡在开机画面**（FallbackHome 不认第三方桌面），"重启后保持"是假象。以下仅作历史参考。
-
-直接 `cmd package set-home-activity` 指向普通包名会**返回 Success 但无效**——小米框架的 `MitvSettings.isThirdpartyHomeAllowed` 会拦截非白名单的 Home。
-
-解法：把 APK 的 **applicationId 改成小米白名单里的包名**，Java 包名仍保持 `com.cleanmytv.home`。**不同固件的白名单包名不同**：
-
-| 固件 | 白名单包名 | 说明 |
-|---|---|---|
-| OS4.0.11 / OS3.x | `com.ts.launcher` | 早期验证过的身份 |
-| **OS4.0.18（MiTV-MFFU0）** | **`com.thunderstone.idun.dev`** | 2026-12 实测通过；`com.ts.launcher` 在此固件上已失效 |
-
-```
-applicationId : com.thunderstone.idun.dev      ← 4.0.18 白名单身份
-Java 包名      : com.cleanmytv.home             ← 代码组织
-组件           : com.thunderstone.idun.dev/com.cleanmytv.home.HomeActivity
-```
-
-**⚠️ `set-home-activity` 返回 Success ≠ 生效。** 小米给 PatchWall 注册了 `mAlways=true` 的持久偏好，它会压过 `set-home-activity`。正确顺序：装好白名单版 → 用 HOME intent 确认能起来 → 再 `pm disable-user com.mitv.tvhome` → 重启验证。**包名不对就先禁用 PatchWall，重启会卡在开机画面**（Home 无可用窗口，界面停在「让每个人都能享受科技的乐趣」）。
-
-配合 `pm disable-user com.mitv.tvhome`，HOME 即可解析到本桌面，且**重启后保持**（OS4.0.18 / MiTV-MFFU0 实测通过，2026-12）。
-
-完整的排查记录（症状、诊断命令、`mAlways` 偏好、验证过程）：[docs/os4.0.18-home-whitelist.md](docs/os4.0.18-home-whitelist.md)。
-
-### 2. 纯命令行构建
+### 1. 纯命令行构建
 
 不依赖 Gradle / Android Studio，只用 SDK 自带工具：
 
@@ -130,7 +105,7 @@ Java 包名      : com.cleanmytv.home             ← 代码组织
 aapt2 compile → aapt2 link → javac → d8 → aapt add → zipalign → apksigner
 ```
 
-### 3. 零点依赖
+### 2. 零点依赖
 
 全部基于 Android Framework API，没有 AndroidX / Kotlin / 任何第三方库。
 
@@ -148,22 +123,14 @@ $env:CMTV_KS_PASS = "你的密钥库口令"
 
 # 2. 构建
 cd launcher
-
-# 正式版（Guard 版，推荐）：普通包名 + 桌面守护
 .\build.ps1 -Manifest AndroidManifest.xml -OutName CleanMyTV.apk
-
-# 旧方案：白名单版（OS4.0.11 / OS3.x 固件，无 Guard；4.0.18 上用会卡开机画面）
-# .\build.ps1 -Manifest AndroidManifest-idun.xml -KsPath debug-idun.jks -OutName CleanMyTV.apk
-
-# 也可以不改清单，直接用 -AppId 覆盖包名（生成临时清单，不修改仓库文件）：
-# .\build.ps1 -Manifest AndroidManifest.xml -AppId com.ts.launcher -OutName CleanMyTV-lite.apk
 ```
 
 产物：`launcher/CleanMyTV.apk`
 
 首次构建时若 `launcher/debug.jks` 不存在，脚本会用该口令自动生成一个新的密钥库。
 
-> 🔑 **签名密钥是唯一身份**：Guard 版用 `debug.jks`（首次构建按 `CMTV_KS_PASS` 自动生成；想固定就自备 keystore 并提交到私有仓库），白名单版用 `debug-idun.jks`。口令丢失或更换后，新构建的 APK **无法覆盖安装**已装版本，只能先卸载——
+> 🔑 **签名密钥是唯一身份**：首次构建按 `CMTV_KS_PASS` 自动生成 `debug.jks`（想固定就自备 keystore 并提交到私有仓库）。口令丢失或更换后，新构建的 APK **无法覆盖安装**已装版本，只能先卸载——
 > 而卸载会清掉 SharedPreferences：**首页图标排序、隐藏列表全部丢失，Home 设置也要重新走一遍 `set-home-activity`**。
 > 请把密钥另存一份到 NAS 或密码库（只留在构建机上不算备份），且绝不要提交到公开仓库。
 
@@ -171,7 +138,7 @@ cd launcher
 
 ## 安装
 
-> **Guard 版（推荐，OS4.0.18+）**：普通包名 `com.cleanmytv.home` + 桌面守护。**不要禁用 `com.mitv.tvhome`**——Guard 负责在系统桌面抢回时切回，禁用反而卡在开机画面。
+> 普通包名 `com.cleanmytv.home` + 桌面守护。**不要禁用 `com.mitv.tvhome`**——Guard 负责在系统桌面抢回时切回，禁用反而卡在开机画面。
 
 ```bash
 # 1. 连接（电视需先开启 ADB 调试：设置 → 账号与安全 → ADB 调试）
@@ -187,7 +154,6 @@ adb shell cmd package set-home-activity --user 0 com.cleanmytv.home/com.cleanmyt
 #    命令见上方「防止桌面被系统抢回（Home Guard）」一节
 ```
 
-> **旧固件（OS4.0.11 / OS3.x）**：用白名单包名版（`AndroidManifest-idun.xml`，包名 `com.thunderstone.idun.dev` 或 `com.ts.launcher`），按旧流程 `set-home-activity` + `pm disable-user com.mitv.tvhome`。注意 4.0.18 上禁用 tvhome 会卡开机画面，不要照搬。
 
 ### 悬浮窗权限（音量 HUD 全局显示）
 
@@ -220,7 +186,7 @@ Home Guard 用两条系统通道把桌面抢回来：
 
 启用（装好 APK、设为 Home 之后执行一次）：
 
-> Guard 版用普通包名 `com.cleanmytv.home`（`AndroidManifest.xml`），**不依赖白名单**——HOME 键/开机被系统桌面抢回时由守护切回。
+> 本桌面用普通包名 `com.cleanmytv.home`（`AndroidManifest.xml`），**不依赖白名单**——HOME 键/开机被系统桌面抢回时由守护切回。
 
 ```bash
 # 1. 授悬浮窗（后台拉起 Activity 需要）
@@ -269,58 +235,15 @@ adb shell pm enable com.xiaomi.mitv.upgrade
 
 ---
 
-## 文件结构
-
-```
-.
-├── README.md / README.en.md        中文 / English
-├── LICENSE                          MIT
-├── .gitignore / .gitattributes
-├── .github/                         Issue 模板、PR 模板、CI
-├── docs/
-│   ├── home.jpg                     首页
-│   ├── all-apps.jpg                 所有应用
-│   ├── reorder.jpg                  排序模式
-│   └── volume-hud.jpg               音量 HUD
-└── launcher/
-    ├── build.ps1                    构建脚本（自动探测 build-tools）
-    ├── AndroidManifest.xml          普通包名版
-    ├── AndroidManifest-ts.xml       白名单版（com.ts.launcher，OS4.0.11/3.x）
-    ├── AndroidManifest-idun.xml     白名单版（com.thunderstone.idun.dev，OS4.0.18+）
-    ├── res/
-    │   ├── anim/                    转场动画（4 个）
-    │   └── drawable/ic_launcher.xml 矢量应用图标
-    ├── src/com/cleanmytv/home/
-    │   ├── HomeActivity.java        首页（时钟/壁纸/网格/移动模式）
-    │   ├── AllAppsActivity.java     所有应用（过滤/编辑/清空）
-    │   ├── IconFactory.java         图标统一化（带缓存）
-    │   ├── Wallpaper.java           Bing 壁纸加载（带 Bitmap 缓存）
-    │   ├── BingWallpaper.java       每日壁纸下载（每天限一次）
-    │   ├── VolumeHud.java           音量浮层（悬浮窗 / Activity 双模式）
-    │   ├── VolumeService.java       前台服务（保活音量监听）
-    │   ├── BootReceiver.java        开机自启（拉起音量服务）
-    │   └── DbgLog.java              调试日志
-    │
-    ├── debug.jks                    签名密钥（4.0.11/3.x 白名单版）★ 本地生成，不入库
-    ├── debug-idun.jks               签名密钥（4.0.18 白名单版）★ 本地生成，不入库
-    ├── build/                       构建中间产物，不入库
-    └── CleanMyTV.apk                成品，不入库（请从 Releases 下载）
-```
-
-约 2100 行 Java，APK 44.8 KB。
-
----
-
 ## 已知限制
 
 | 项 | 说明 |
 |---|---|
-| **ADB 每次重启都关闭** | 小米电视的行为，重连前需在电视上重新打开 |
+| **ADB 重启后会被关闭** | 小米电视的行为；Guard 会在开机后自动把 `adb_enabled` 写回（需先成功连过一次并授予 `WRITE_SECURE_SETTINGS`），之后无需手动开 |
 | **CEC 音量未打通** | 外接 JBL Cinema 715（ARC）时，电视音量对音响有效，但无法读取/同步音响自身音量；第三方 App 无 `HDMI_CEC` 权限 |
 | **悬浮窗权限** | 需要手动授权，恢复出厂后需重设。**未授权时音量 HUD 只在桌面内显示**，在其他应用界面上看不到（但功能不会崩） |
-| **签名密钥** | `debug-idun.jks`（4.0.18）/ `debug.jks`（4.0.11、3.x）都必须保留。口令丢失 = 无法覆盖安装，只能卸载重装；**卸载会清掉 SharedPreferences，首页图标排序与隐藏列表随之丢失**。密钥请另外备份到 NAS 或密码库，只留在构建机上不算备份 |
+| **签名密钥** | `debug.jks` 必须保留。口令丢失 = 无法覆盖安装，只能卸载重装；**卸载会清掉 SharedPreferences，首页图标排序与隐藏列表随之丢失**。密钥请另外备份到 NAS 或密码库，只留在构建机上不算备份 |
 | **自行构建 ≠ 官方 APK** | 你 fork 后构建的 APK 用你自己的密钥签名，与 Releases 里的官方 APK 签名不同，**无法互相覆盖安装**，切换时需先卸载（Home 设置随之失效，需重跑一遍安装步骤） |
-| **旧白名单方案已弃用** | 现在用 Guard 版普通包名 `com.cleanmytv.home`，不依赖白名单；**不要禁用 `com.mitv.tvhome`**（禁用会卡开机画面）。旧白名单包名表见上方「已弃用」章节，仅存档（4.0.18 白名单 `com.thunderstone.idun.dev`，4.0.11/3.x 白名单 `com.ts.launcher`） |
 
 ---
 
@@ -339,7 +262,7 @@ adb shell input keyevent KEYCODE_HOME
 本项目为个人自用工具，按「现状」提供，不附带任何明示或暗示的担保。
 
 - 修改默认 Home、禁用系统应用属于越界操作，**可能导致电视无法正常进入桌面**，请确保你能通过 ADB 恢复（`pm enable com.mitv.tvhome` + 重设 Home）后再操作。
-- 项目仅在 **MiTV-MFFU0 / HyperOS TV 4.0.11** 上验证，其他机型/系统版本的行为未经测试。
+- 项目仅在 **MiTV-MFFU0 / HyperOS TV 4.0.18** 上完成全场景验证（开机、待机唤醒、断电重启、HOME 抢回），其他机型/系统版本的行为未经测试。
 - 因使用本项目导致的设备故障、数据丢失或保修失效，作者不承担责任。
 
 ---
