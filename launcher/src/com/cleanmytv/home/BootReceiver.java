@@ -3,31 +3,27 @@ package com.cleanmytv.home;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
+import android.provider.Settings;
 
 /**
- * 开机完成后拉起音量前台服务。
+ * 开机自修复（借鉴 Aerial 的 BootReceiver）。
  *
- * 桌面 Activity 在开机时也会启动服务，但那一刻系统还没完全就绪，
- * startForegroundService 有可能失败。BOOT_COMPLETED 更晚、更稳定，作为第二道保险。
+ * 小米电视每次重启都会把「网络调试」总开关 adb_enabled 重置为 0，导致 adb 断连。
+ * BOOT_COMPLETED 触发时把它写回 1（需 WRITE_SECURE_SETTINGS，已用 adb 授予），
+ * adb daemon 会随之恢复监听 5555。
  */
 public class BootReceiver extends BroadcastReceiver {
 
     @Override
-    public void onReceive(Context ctx, Intent intent) {
-        String action = intent == null ? "null" : intent.getAction();
-        DbgLog.d(ctx, "BootReceiver onReceive: " + action);
-
+    public void onReceive(Context context, Intent intent) {
+        if (!Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) {
+            return;
+        }
         try {
-            Intent svc = new Intent(ctx, VolumeService.class);
-            if (Build.VERSION.SDK_INT >= 26) {
-                ctx.startForegroundService(svc);
-            } else {
-                ctx.startService(svc);
-            }
-            DbgLog.d(ctx, "BootReceiver: startForegroundService ok");
+            Settings.Global.putInt(context.getContentResolver(), "adb_enabled", 1);
+            DbgLog.d(context, "boot: re-enabled adb (adb_enabled=1)");
         } catch (Throwable t) {
-            DbgLog.d(ctx, "BootReceiver: startForegroundService FAILED " + t);
+            DbgLog.d(context, "boot: re-enable adb FAILED: " + t);
         }
     }
 }

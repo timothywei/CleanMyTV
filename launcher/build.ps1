@@ -110,7 +110,7 @@ $linkArgs = @(
     "--min-sdk-version", "21",
     "--target-sdk-version", "34"
 )
-if ($hasRes) { $linkArgs += @("-R", $resZip) }
+if ($hasRes) { $linkArgs += @("-R", $resZip, "--auto-add-overlay") }
 & $aapt2 @linkArgs
 if ($LASTEXITCODE -ne 0) { throw "aapt2 link 失败" }
 

@@ -13,6 +13,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <!-- 待机强停后复活守护用：需要 adb 授予（development 权限） -->
+    <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
     <queries>
         <intent>
@@ -71,5 +73,30 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- 桌面守护（无障碍）：不碰系统应用/白名单，系统桌面到前台时切回 CleanMyTV -->
+        <service
+            android:name="com.cleanmytv.home.HomeGuardService"
+            android:exported="true"
+            android:label="CleanMyTV 桌面守护"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/guard_service" />
+        </service>
+
+        <!-- 复活监听（通知监听）：待机强停后系统会重绑，借此把被移除的无障碍守护写回去 -->
+        <service
+            android:name="com.cleanmytv.home.RevivalListener"
+            android:exported="true"
+            android:label="CleanMyTV 复活监听"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
