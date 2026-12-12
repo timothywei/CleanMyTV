@@ -256,7 +256,7 @@ adb shell pm disable-user --user 0 com.xiaomi.mitv.upgrade
 adb shell pm enable com.xiaomi.mitv.upgrade
 ```
 
-After disabling, the home screen shows a small "系统升级已禁用" badge (CleanMyTV reads the package state automatically).
+After disabling, the All Apps page shows a small "系统升级已禁用" badge (CleanMyTV reads the package state automatically).
 
 > Note: disabling upgrades does not otherwise affect the TV, but it does **not** block installing an already-downloaded package manually (if Settings → System upgrade still opens an install screen); to block that too, also cut network access to the OTA domains.
 

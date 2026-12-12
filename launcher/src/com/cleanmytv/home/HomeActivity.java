@@ -90,7 +90,6 @@ public class HomeActivity extends Activity {
     private final List<AppEntry> apps = new ArrayList<>();
     private TextView clockView;
     private TextView dateView;
-    private TextView upgradeStatusView;
     private TextView allAppsBtn;
     private LinearLayout root;
     private FrameLayout container;
@@ -421,23 +420,6 @@ public class HomeActivity extends Activity {
         LinearLayout.LayoutParams dlp = lp();
         dlp.leftMargin = dp(18);
         header.addView(dateView, dlp);
-
-        // 系统升级已禁用的小标识（该包被 pm disable-user 后显示）
-        upgradeStatusView = new TextView(this);
-        upgradeStatusView.setTextColor(0xFF8A8A8A);
-        upgradeStatusView.setTextSize(13);
-        LinearLayout.LayoutParams ulp = lp();
-        ulp.leftMargin = dp(18);
-        upgradeStatusView.setText("系统升级已禁用");
-        try {
-            int state = getPackageManager().getApplicationEnabledSetting("com.xiaomi.mitv.upgrade");
-            boolean disabled = state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
-                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
-            upgradeStatusView.setVisibility(disabled ? View.VISIBLE : View.GONE);
-        } catch (Exception e) {
-            upgradeStatusView.setVisibility(View.GONE);
-        }
-        header.addView(upgradeStatusView, ulp);
 
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));

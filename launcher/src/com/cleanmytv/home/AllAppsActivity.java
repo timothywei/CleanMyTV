@@ -1,6 +1,7 @@
 package com.cleanmytv.home;
 
 import android.app.Activity;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -35,7 +36,7 @@ public class AllAppsActivity extends Activity {
     private Adapter adapter;
     private final List<HomeActivity.AppEntry> apps = new ArrayList<>();
     private boolean editMode = false;
-    private boolean showSystem = false;
+    private boolean showSystem = true;
     private boolean showDangerous = false;
 
     private TextView editBtn;
@@ -43,6 +44,7 @@ public class AllAppsActivity extends Activity {
     private TextView dangerBtn;
     private TextView hint;
     private TextView hintOps;
+    private TextView upgradeStatusView;
     private LinearLayout root;
     private int lastScroll = 0;
 
@@ -66,6 +68,25 @@ public class AllAppsActivity extends Activity {
         title.setTextColor(HomeActivity.TEXT);
         title.setTextSize(30);
         header.addView(title);
+
+        // 系统升级已禁用标识（该包被 pm disable-user 后显示）
+        upgradeStatusView = new TextView(this);
+        upgradeStatusView.setTextColor(0xFF8A8A8A);
+        upgradeStatusView.setTextSize(14);
+        upgradeStatusView.setText("系统升级已禁用");
+        upgradeStatusView.setTranslationY(12f);
+        try {
+            int state = getPackageManager().getApplicationEnabledSetting("com.xiaomi.mitv.upgrade");
+            boolean disabled = state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER
+                    || state == PackageManager.COMPONENT_ENABLED_STATE_DISABLED;
+            upgradeStatusView.setVisibility(disabled ? View.VISIBLE : View.GONE);
+        } catch (Exception e) {
+            upgradeStatusView.setVisibility(View.GONE);
+        }
+        LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ulp.leftMargin = dp(18);
+        header.addView(upgradeStatusView, ulp);
 
         View spacer = new View(this);
         header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));

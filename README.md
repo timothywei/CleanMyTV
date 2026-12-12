@@ -258,7 +258,7 @@ adb shell pm disable-user --user 0 com.xiaomi.mitv.upgrade
 adb shell pm enable com.xiaomi.mitv.upgrade
 ```
 
-禁用后桌面顶部会显示「系统升级已禁用」小标识（CleanMyTV 读取包状态自动显示）。
+禁用后「所有应用」页顶部会显示「系统升级已禁用」小标识（CleanMyTV 读取包状态自动显示）。
 
 > 注意：禁用升级不影响系统正常使用，但**不会**阻止已经下载好的升级包被手动触发安装（设置 → 系统升级里如果仍能打开安装界面）；如需彻底阻断，可同时断掉 OTA 域名的网络访问。
 
