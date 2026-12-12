@@ -213,6 +213,37 @@ adb shell settings put global transition_animation_scale 1.0
 
 ---
 
+## 防止桌面被系统抢回（Home Guard，OS4.0.18+）
+
+OS4.0.18 的 PatchWall 带一个持久的 `mAlways=true` HOME 偏好，会压制 `set-home-activity` 和 HOME role：即使 `set-home-activity` 返回 Success，HOME 键和开机仍会把 tvhome 带到前台。**不要为此禁用 tvhome**——禁用后开机 FallbackHome 不认第三方桌面，反而停在开机画面。
+
+Home Guard 用两条系统通道把桌面抢回来：
+
+| 通道 | 作用 |
+|---|---|
+| 无障碍服务（`HomeGuardService`） | 监测到 tvhome 到前台后 0.1–0.2 秒内切回本桌面；开机后延迟 3/6/10 秒把 `adb_enabled` 写回 1（系统设置会秒写 0），实现 adb 自恢复 |
+| 通知监听（`RevivalListener`） | 待机唤醒后系统会强停第三方 App、移除无障碍绑定；通知监听重绑时把无障碍服务重新写回，守护复活 |
+
+启用（装好 APK、设为 Home 之后执行一次）：
+
+```bash
+# 1. 授悬浮窗（后台拉起 Activity 需要）
+adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
+# 2. 授写系统设置权限（adb 自恢复用）
+adb shell pm grant com.thunderstone.idun.dev android.permission.WRITE_SECURE_SETTINGS
+# 3. 启用无障碍守护
+adb shell settings put secure enabled_accessibility_services 'com.thunderstone.idun.dev/com.cleanmytv.home.HomeGuardService'
+adb shell settings put secure accessibility_enabled 1
+# 4. 授权通知监听（注意：settings put 不够，必须用 cmd notification）
+adb shell cmd notification allow_listener com.thunderstone.idun.dev/com.cleanmytv.home.RevivalListener
+```
+
+验证：`dumpsys accessibility | grep 'Bound services'` 应显示「CleanMyTV 桌面守护」；`dumpsys notification | grep 'All notification listeners'` 应为 1。
+
+实测结果（MiTV-MFFU0 / OS4.0.18）：重启后系统桌面闪现 5–7 秒自动切回、按 HOME 0.1–0.2 秒切回、待机唤醒通知监听复活后自动切回，全程 adb 与网络自动恢复，无需手动开调试。
+
+---
+
 ## 使用
 
 | 场景 | 操作 |

@@ -211,6 +211,37 @@ adb shell settings put global transition_animation_scale 1.0
 
 ---
 
+## Keep the launcher (Home Guard, OS4.0.18+)
+
+OS4.0.18's PatchWall carries a persistent `mAlways=true` HOME preference that overrides both `set-home-activity` and the HOME role: even after `set-home-activity` returns Success, HOME presses and boot still bring tvhome to the foreground. **Do not disable tvhome to work around this** — with tvhome disabled, FallbackHome refuses to admit a third-party launcher and the TV hangs on the boot screen instead.
+
+Home Guard reclaims the launcher through two system channels:
+
+| Channel | What it does |
+|---|---|
+| Accessibility (`HomeGuardService`) | If tvhome reaches the foreground, switches back within 0.1–0.2 s; after boot, writes `adb_enabled=1` at +3/6/10 s (the system settings app rewrites it to 0 immediately), restoring ADB automatically |
+| Notification listener (`RevivalListener`) | After standby wake, the system force-stops third-party apps and removes accessibility bindings; when the listener rebinds, it writes the accessibility service back, reviving the guard |
+
+Enable once (after installing the APK and setting it as Home):
+
+```bash
+# 1. Grant overlay (needed to start an activity from the background)
+adb shell appops set com.thunderstone.idun.dev SYSTEM_ALERT_WINDOW allow
+# 2. Grant write-settings (for the ADB self-restore)
+adb shell pm grant com.thunderstone.idun.dev android.permission.WRITE_SECURE_SETTINGS
+# 3. Enable the accessibility guard
+adb shell settings put secure enabled_accessibility_services 'com.thunderstone.idun.dev/com.cleanmytv.home.HomeGuardService'
+adb shell settings put secure accessibility_enabled 1
+# 4. Allow the notification listener (settings put alone is not enough — use cmd notification)
+adb shell cmd notification allow_listener com.thunderstone.idun.dev/com.cleanmytv.home.RevivalListener
+```
+
+Verify: `dumpsys accessibility | grep 'Bound services'` should list "CleanMyTV 桌面守护"; `dumpsys notification | grep 'All notification listeners'` should be 1.
+
+Measured on MiTV-MFFU0 / OS4.0.18: boot → system home flashes 5–7 s → auto-switch back; HOME press → 0.1–0.2 s; standby wake → listener revives the guard → auto-switch back. ADB and networking recover automatically the whole time, no manual re-enabling needed.
+
+---
+
 ## Usage
 
 | Action | How |
